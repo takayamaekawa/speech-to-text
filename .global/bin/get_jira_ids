@@ -1,0 +1,62 @@
+#!/bin/bash
+
+if [ -z "$JIRA_DOMAIN" ]; then
+  echo "Error: JIRA_DOMAIN is not set" >&2
+  exit 1
+fi
+if [ -z "$JIRA_EMAIL" ]; then
+  echo "Error: JIRA_EMAIL is not set" >&2
+  exit 1
+fi
+if [ -z "$JIRA_API_TOKEN" ]; then
+  echo "Error: JIRA_API_TOKEN is not set" >&2
+  exit 1
+fi
+
+if [ -z "$USER_LIST" ]; then
+  echo "Error: USER_LIST is not set" >&2
+  exit 1
+fi
+IFS=' ' read -r -a USER_LIST <<<"$USER_LIST"
+if [ ${#USER_LIST[@]} -eq 0 ]; then
+  echo "Error: USER_LIST is not set or empty" >&2
+  exit 1
+fi
+
+if ! command -v jq &>/dev/null; then
+  echo "Error: jq is not installed. This script require jq." >&2
+  echo "Case macOS: brew install jq" >&2
+  echo "Case Debian/Ubuntu: sudo apt-get install jq" >&2
+  exit 1
+fi
+
+echo "Generating json, getting account id from Jira..." >&2
+echo "{"
+
+is_first_entry=true
+
+for user_entry in "${USER_LIST[@]}"; do
+  GITHUB_USERNAME=$(echo "$user_entry" | cut -d: -f1)
+  JIRA_SEARCH_EMAIL=$(echo "$user_entry" | cut -d: -f2)
+
+  response=$(curl --silent --request GET \
+    --url "https://${JIRA_DOMAIN}/rest/api/3/user/search?query=${JIRA_SEARCH_EMAIL}" \
+    --user "${JIRA_EMAIL}:${JIRA_API_TOKEN}" \
+    --header 'Accept: application/json')
+
+  ACCOUNT_ID=$(echo "$response" | jq -r '.[0].accountId')
+
+  if [ "$ACCOUNT_ID" != "null" ] && [ ! -z "$ACCOUNT_ID" ]; then
+    if [ "$is_first_entry" = true ]; then
+      is_first_entry=false
+    else
+      echo ","
+    fi
+    echo -n "  \"${GITHUB_USERNAME}\": \"${ACCOUNT_ID}\""
+  else
+    echo "Warn: Couldn't find Jira account against email: '${JIRA_SEARCH_EMAIL}'" >&2
+  fi
+done
+
+echo
+echo "}"
