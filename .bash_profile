@@ -15,3 +15,5 @@ export SDKMAN_DIR="/Users/tk/.sdkman"
 export PATH="$PATH:/Users/tk/.lmstudio/bin"
 # End of LM Studio CLI section
 
+
+complete -C /opt/homebrew/bin/terraform terraform
